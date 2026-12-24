@@ -1,0 +1,152 @@
+"""Fixtures shared by every test: local Spark, a tiny silver and the star built from it."""
+
+import datetime as dt
+from collections.abc import Iterator
+from decimal import Decimal
+
+import pytest
+from pyspark.sql import SparkSession
+
+from berka_dbt.local import with_delta
+from berka_dbt.star import build_star
+
+# Silver's columns, as berka-lakehouse declares them, without the lineage columns.
+SILVER_COLUMNS = {
+    "account": "account_id INT, district_id INT, frequency STRING, opened_on DATE",
+    "client": "client_id INT, gender STRING, birth_date DATE, district_id INT",
+    "disp": "disp_id INT, client_id INT, account_id INT, role STRING",
+    "district": "district_id INT, district_name STRING, region STRING, inhabitants INT, "
+    "average_salary INT, unemployment_rate_95 DECIMAL(5,2), "
+    "unemployment_rate_96 DECIMAL(5,2), crimes_95 INT, crimes_96 INT",
+    "trans": "trans_id INT, account_id INT, trans_date DATE, direction STRING, "
+    "operation STRING, amount DECIMAL(15,2), balance_after DECIMAL(15,2), k_symbol STRING, "
+    "partner_bank STRING, partner_account STRING",
+}
+
+# Two accounts. Account 10 has an owner and an authorised user. Account 20's owner lives
+# in Prague, outside the account's district. Nothing happens on 2 or 4 January.
+SILVER_ROWS = {
+    "district": [
+        (
+            1,
+            "Hl.m. Praha",
+            "Prague",
+            1204953,
+            12541,
+            Decimal("0.29"),
+            Decimal("0.43"),
+            85677,
+            99107,
+        ),
+        (
+            2,
+            "Benesov",
+            "central Bohemia",
+            88884,
+            8507,
+            Decimal("1.67"),
+            Decimal("1.85"),
+            2159,
+            2674,
+        ),
+    ],
+    "account": [
+        (10, 1, "monthly", dt.date(1993, 1, 1)),
+        (20, 2, "weekly", dt.date(1993, 1, 3)),
+    ],
+    "client": [
+        (100, "female", dt.date(1970, 1, 1), 1),
+        (101, "male", dt.date(1968, 5, 5), 1),
+        (200, "male", dt.date(1980, 2, 2), 1),
+    ],
+    "disp": [
+        (1000, 100, 10, "owner"),
+        (1001, 101, 10, "authorised user"),
+        (2000, 200, 20, "owner"),
+    ],
+    "trans": [
+        (
+            1,
+            10,
+            dt.date(1993, 1, 1),
+            "credit",
+            "cash credit",
+            Decimal("1000.00"),
+            Decimal("1000.00"),
+            None,
+            None,
+            None,
+        ),
+        (
+            2,
+            10,
+            dt.date(1993, 1, 3),
+            "debit",
+            "cash withdrawal",
+            Decimal("200.00"),
+            Decimal("800.00"),
+            None,
+            None,
+            None,
+        ),
+        (
+            3,
+            20,
+            dt.date(1993, 1, 3),
+            "credit",
+            None,
+            Decimal("500.00"),
+            Decimal("500.00"),
+            None,
+            None,
+            None,
+        ),
+        (
+            4,
+            20,
+            dt.date(1993, 1, 5),
+            "debit",
+            "remittance",
+            Decimal("50.50"),
+            Decimal("449.50"),
+            "household",
+            "AB",
+            "12345678",
+        ),
+    ],
+}
+
+
+@pytest.fixture(scope="session")
+def spark(tmp_path_factory: pytest.TempPathFactory) -> Iterator[SparkSession]:
+    """One small local Spark session, with Delta Lake, for the whole test run."""
+    warehouse = tmp_path_factory.mktemp("warehouse")
+    session = with_delta(
+        SparkSession.builder.master("local[1]")
+        .appName("berka-dbt-tests")
+        .config("spark.ui.enabled", "false")
+        .config("spark.sql.shuffle.partitions", "1")
+        .config("spark.sql.session.timeZone", "UTC")
+        .config("spark.sql.warehouse.dir", str(warehouse))
+        .config("spark.databricks.delta.snapshotPartitions", "1")
+    ).getOrCreate()
+    yield session
+    session.stop()
+
+
+@pytest.fixture(scope="session")
+def silver(spark: SparkSession) -> str:
+    """A schema named silver, holding the rows above. Returns its name."""
+    spark.sql("CREATE SCHEMA IF NOT EXISTS silver")
+    for name, rows in SILVER_ROWS.items():
+        df = spark.createDataFrame(rows, SILVER_COLUMNS[name])
+        df.write.format("delta").mode("overwrite").saveAsTable(f"silver.{name}")
+    return "silver"
+
+
+@pytest.fixture(scope="session")
+def star(spark: SparkSession, silver: str) -> str:
+    """A schema named star, built from silver by build_star. Returns its name."""
+    spark.sql("CREATE SCHEMA IF NOT EXISTS star")
+    build_star(spark, silver, "star")
+    return "star"
