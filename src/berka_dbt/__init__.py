@@ -1,2 +1,1 @@
-def hello() -> str:
-    return "Hello from berka-dbt!"
+"""Berka's bank data modelled for reporting: a star schema, tested against silver."""
