@@ -11,6 +11,10 @@ Phase 4 of a data engineering curriculum.
 
 - A star schema with a stated grain, surrogate keys, a date dimension and a role-playing
   district dimension: see [docs/star.md](docs/star.md)
+- A Data Vault of clients and accounts, loaded insert-only, compared with the star: see
+  [docs/star-vs-vault.md](docs/star-vs-vault.md)
+- Each client's address over time, as Type 1 and Type 2, with late and repeated changes, and
+  each address as the bank knew it at any time
 - Every model tested on a local Spark, and every report reconciled with silver
 - ruff, mypy strict, coverage and pre-commit on every change, and CI on every pull request
 
@@ -23,19 +27,25 @@ Needs Linux, uv, and Java 17, 21 or 25.
 
 ## The data
 
-The models read `berka.silver`, which berka-lakehouse builds in Databricks from Berka's files.
+The models and loads read `berka.silver`, which berka-lakehouse builds in Databricks from Berka's files.
 
 **Berka:** the Czech bank financial dataset from the PKDD'99 Discovery Challenge, taken from
 https://github.com/jlacko/berka-dataset. That repository states no licence, so no data is
 copied here.
 
+**Addresses:** Berka has none, so `src/berka_dbt/addresses.py` invents them with
+[Faker](https://pypi.org/project/Faker/) (MIT), from a fixed seed. Every row made from them has
+`is_synthetic = true`. No real person's address is used.
+
 ## Layout
 
     src/berka_dbt/models/    the star's models, one SELECT each
     src/berka_dbt/reports/   three report queries
+    src/berka_dbt/loads/     the vault's loads, one statement each
+    src/berka_dbt/scd/       the address history's loads and questions
     src/berka_dbt/           the code that builds and reconciles them
     tests/                   tests, run on a local Spark
-    docs/                    the star's design and diagram
+    docs/                    the star's design, and the star and vault compared
     lab/                     the lab notebooks, each in three editor versions
 
 ## Licence
