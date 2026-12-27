@@ -153,7 +153,7 @@ def late(
         )
 
     run(
-        "build",
+        "run",
         "--select",
         "+account_month_view",
         "+account_month_table",

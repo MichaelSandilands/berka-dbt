@@ -22,3 +22,8 @@ models:
     marts:
       +materialized: table
       +file_format: delta
+
+snapshots:
+  berka:
+    # Snapshots are merged into, so they must be Delta tables, as the marts are.
+    +file_format: delta

@@ -1,0 +1,10 @@
+sources:
+  - name: history
+    description: Lab 03's address history, which berka_dbt.history loads.
+    schema: "{{ var('history_schema', 'history') }}"
+    tables:
+      - name: client_address_type1
+        description: Each client's current address, overwritten by Lab 03's Type 1 MERGE.
+        columns:
+          - name: client_id
+            data_tests: [unique, not_null]
