@@ -1,0 +1,4 @@
+#!/usr/bin/env bash
+# Run dbt with the settings in .env: which project, which profile, which workspace.
+# Nothing is exported: uv reads .env for this one command.
+exec uv run --env-file .env dbt "$@"

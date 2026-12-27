@@ -15,6 +15,8 @@ Phase 4 of a data engineering curriculum.
   [docs/star-vs-vault.md](docs/star-vs-vault.md)
 - Each client's address over time, as Type 1 and Type 2, with late and repeated changes, and
   each address as the bank knew it at any time
+- The star again as a dbt project, with sources, staging models and `ref()`, proved equal to
+  the first star row for row: see [docs/migration-from-bteq.md](docs/migration-from-bteq.md)
 - Every model tested on a local Spark, and every report reconciled with silver
 - ruff, mypy strict, coverage and pre-commit on every change, and CI on every pull request
 
@@ -24,6 +26,10 @@ Needs Linux, uv, and Java 17, 21 or 25.
 
     uv sync --locked
     uv run ruff check && uv run ruff format --check && uv run mypy && uv run pytest --cov
+
+The tests build the dbt project too, on the same local Spark. To build it in Databricks, copy
+`.env.example` to `.env`, fill it in, and run `scripts/dbt build`: dbt signs you in through the
+browser and builds into a schema of your own, `berka.dbt_<you>`.
 
 ## The data
 
@@ -44,6 +50,7 @@ copied here.
     src/berka_dbt/loads/     the vault's loads, one statement each
     src/berka_dbt/scd/       the address history's loads and questions
     src/berka_dbt/           the code that builds and reconciles them
+    dbt/                     the star as a dbt project: sources, staging models, marts
     tests/                   tests, run on a local Spark
     docs/                    the star's design, and the star and vault compared
     lab/                     the lab notebooks, each in three editor versions

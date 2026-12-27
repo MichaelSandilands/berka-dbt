@@ -1,0 +1,20 @@
+# Where dbt runs. No secret is ever written here: each value comes from .env.
+berka:
+  target: dev
+  outputs:
+    # You, on Free Edition, signed in through the browser, in a schema of your own.
+    dev:
+      type: databricks
+      auth_type: oauth
+      host: "{{ env_var('DATABRICKS_HOST') }}"
+      http_path: "{{ env_var('DATABRICKS_HTTP_PATH') }}"
+      catalog: berka
+      schema: "dbt_{{ env_var('DBT_DEVELOPER') }}"
+      threads: 4
+    # The tests, on the local Spark that pytest starts. Nothing leaves the laptop.
+    local:
+      type: spark
+      method: session
+      host: localhost
+      schema: dbt_local
+      threads: 1

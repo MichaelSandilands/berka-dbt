@@ -1,0 +1,12 @@
+version: 2
+
+sources:
+  - name: silver
+    description: Berka's cleaned tables, built by berka-lakehouse. Read here, never written.
+    schema: "{{ var('silver_schema', 'silver') }}"
+    tables:
+      - name: account
+      - name: client
+      - name: disp
+      - name: district
+      - name: trans
