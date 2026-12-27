@@ -5,6 +5,7 @@ import os
 from collections.abc import Callable, Iterator
 from decimal import Decimal
 from pathlib import Path
+from typing import Any
 from unittest import mock
 
 import pytest
@@ -158,18 +159,24 @@ def star(spark: SparkSession, silver: str) -> str:
 
 # The dbt project, and a way for any test to run dbt on the local Spark.
 DBT_PROJECT = Path(__file__).parent.parent / "dbt"
-DbtRun = Callable[..., None]
+DbtRun = Callable[..., Any]
 
 
 @pytest.fixture(scope="session")
 def dbt(spark: SparkSession) -> DbtRun:
     """Run one dbt command on the local Spark, as dbt("build", "--select", "x") would.
 
-    silver= names the schema the sources read; schema= the one dbt writes, dbt_local unless
-    a test wants a schema of its own.
+    silver= and history= name the schemas the sources read; schema= the one dbt writes,
+    dbt_local unless a test wants a schema of its own. Returns what dbt returns: for
+    "parse", the manifest.
     """
 
-    def run(*args: str, silver: str = "silver", schema: str = "dbt_local") -> None:
+    def run(
+        *args: str,
+        silver: str = "silver",
+        history: str = "history",
+        schema: str = "dbt_local",
+    ) -> Any:
         command = [
             *args,
             "--project-dir",
@@ -177,16 +184,28 @@ def dbt(spark: SparkSession) -> DbtRun:
             "--profiles-dir",
             str(DBT_PROJECT),
         ]
-        command += ["--target", "local", "--vars", f"{{silver_schema: {silver}}}"]
+        # --no-use-colors: a failure message without the terminal's colour codes in it.
+        command += ["--target", "local", "--no-use-colors"]
+        command += ["--vars", f"{{silver_schema: {silver}, history_schema: {history}}}"]
         with mock.patch.dict(os.environ, {"DBT_LOCAL_SCHEMA": schema}):
             result = dbtRunner().invoke(command)
-        assert result.success, result.exception
+        # On a failure, say which nodes failed and why, not only that something did.
+        failed = [
+            f"{r.node.name}: {r.message}"
+            for r in getattr(result.result, "results", [])
+            if r.status in ("error", "fail")
+        ]
+        assert result.success, "\n".join(failed) or result.exception
+        return result.result
 
     return run
 
 
 @pytest.fixture(scope="session")
 def dbt_build(dbt: DbtRun, silver: str) -> str:
-    """The whole dbt project, built once from silver into dbt_local. Returns the schema."""
-    dbt("build", silver=silver)
+    """The whole dbt project, built and tested once from silver into dbt_local.
+
+    Not Lab 03's history, which these tests don't keep: test_dbt_snapshots.py builds that.
+    """
+    dbt("build", "--exclude", "source:history+", silver=silver)
     return "dbt_local"
