@@ -1,0 +1,24 @@
+# The star from Lab 01, as a dbt project. Run every command from the repository's root:
+#   uv run --env-file .env dbt build --project-dir dbt --profiles-dir dbt
+name: berka
+version: "0.1.0"
+profile: berka
+config-version: 2
+
+model-paths: ["models"]
+macro-paths: ["macros"]
+test-paths: ["tests"]
+target-path: "target"
+clean-targets: ["target", "dbt_packages", "logs"]
+
+flags:
+  # A bank's code doesn't report its use to anyone: dbt's usage events stay off.
+  send_anonymous_usage_stats: false
+
+models:
+  berka:
+    staging:
+      +materialized: view
+    marts:
+      +materialized: table
+      +file_format: delta
