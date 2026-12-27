@@ -17,6 +17,9 @@ Phase 4 of a data engineering curriculum.
   each address as the bank knew it at any time
 - The star again as a dbt project, with sources, staging models and `ref()`, proved equal to
   the first star row for row: see [docs/migration-from-bteq.md](docs/migration-from-bteq.md)
+- Each account's month written once and built five ways (ephemeral, view, table, incremental
+  and materialised view), with each way's freshness and costs measured: see
+  [docs/decisions/materialisation.md](docs/decisions/materialisation.md)
 - Every model tested on a local Spark, and every report reconciled with silver
 - ruff, mypy strict, coverage and pre-commit on every change, and CI on every pull request
 
@@ -50,9 +53,9 @@ copied here.
     src/berka_dbt/loads/     the vault's loads, one statement each
     src/berka_dbt/scd/       the address history's loads and questions
     src/berka_dbt/           the code that builds and reconciles them
-    dbt/                     the star as a dbt project: sources, staging models, marts
+    dbt/                     the dbt project: sources, staging models, the star, aggregates
     tests/                   tests, run on a local Spark
-    docs/                    the star's design, and the star and vault compared
+    docs/                    the star's design, the star and vault compared, and decisions
     lab/                     the lab notebooks, each in three editor versions
 
 ## Licence
