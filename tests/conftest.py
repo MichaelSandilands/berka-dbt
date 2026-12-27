@@ -1,10 +1,14 @@
-"""Fixtures shared by every test: local Spark, a tiny silver and the star built from it."""
+"""Fixtures shared by every test: local Spark, a tiny silver, the star built from it, and dbt."""
 
 import datetime as dt
-from collections.abc import Iterator
+import os
+from collections.abc import Callable, Iterator
 from decimal import Decimal
+from pathlib import Path
+from unittest import mock
 
 import pytest
+from dbt.cli.main import dbtRunner
 from pyspark.sql import SparkSession
 
 from berka_dbt.local import with_delta
@@ -150,3 +154,39 @@ def star(spark: SparkSession, silver: str) -> str:
     spark.sql("CREATE SCHEMA IF NOT EXISTS star")
     build_star(spark, silver, "star")
     return "star"
+
+
+# The dbt project, and a way for any test to run dbt on the local Spark.
+DBT_PROJECT = Path(__file__).parent.parent / "dbt"
+DbtRun = Callable[..., None]
+
+
+@pytest.fixture(scope="session")
+def dbt(spark: SparkSession) -> DbtRun:
+    """Run one dbt command on the local Spark, as dbt("build", "--select", "x") would.
+
+    silver= names the schema the sources read; schema= the one dbt writes, dbt_local unless
+    a test wants a schema of its own.
+    """
+
+    def run(*args: str, silver: str = "silver", schema: str = "dbt_local") -> None:
+        command = [
+            *args,
+            "--project-dir",
+            str(DBT_PROJECT),
+            "--profiles-dir",
+            str(DBT_PROJECT),
+        ]
+        command += ["--target", "local", "--vars", f"{{silver_schema: {silver}}}"]
+        with mock.patch.dict(os.environ, {"DBT_LOCAL_SCHEMA": schema}):
+            result = dbtRunner().invoke(command)
+        assert result.success, result.exception
+
+    return run
+
+
+@pytest.fixture(scope="session")
+def dbt_build(dbt: DbtRun, silver: str) -> str:
+    """The whole dbt project, built once from silver into dbt_local. Returns the schema."""
+    dbt("build", silver=silver)
+    return "dbt_local"

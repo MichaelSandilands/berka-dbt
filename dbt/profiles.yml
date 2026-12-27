@@ -16,5 +16,5 @@ berka:
       type: spark
       method: session
       host: localhost
-      schema: dbt_local
+      schema: "{{ env_var('DBT_LOCAL_SCHEMA', 'dbt_local') }}"
       threads: 1
