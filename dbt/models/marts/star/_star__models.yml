@@ -22,10 +22,33 @@ models:
 
   - name: dim_client
     description: One row per client.
+    latest_version: 2
     columns:
       - name: client_key
         description: md5 of client_id.
         data_tests: [unique, not_null]
+      - name: client_id
+        description: Berka's client number.
+      - name: gender
+        description: female or male.
+      - name: birth_date
+        description: The client's date of birth. Personal data, so version 2 keeps only the year.
+      - name: birth_year
+        description: The year the client was born.
+    versions:
+      - v: 1
+        # Version 1 keeps the table's name and file, so nothing that reads it changes yet.
+        defined_in: dim_client
+        config:
+          alias: dim_client
+        deprecation_date: 2027-06-30
+        columns:
+          - include: all
+            exclude: [birth_year]
+      - v: 2
+        columns:
+          - include: all
+            exclude: [birth_date]
 
   - name: fact_transaction
     description: >
