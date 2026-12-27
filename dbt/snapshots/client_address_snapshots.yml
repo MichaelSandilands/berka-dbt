@@ -1,0 +1,20 @@
+# Two snapshots of the same table, each run after a load. They differ only in how dbt
+# decides that a row has changed, and so in what it records as the time it changed.
+snapshots:
+  - name: client_address_by_check
+    description: A new version whenever the address columns differ from the last snapshot.
+    relation: source('history', 'client_address_type1')
+    config:
+      unique_key: client_id
+      strategy: check
+      check_cols: [street, city, postcode]
+      dbt_valid_to_current: "to_timestamp('9999-12-31')"
+
+  - name: client_address_by_date
+    description: A new version whenever valid_from, the date the client moved, is newer.
+    relation: source('history', 'client_address_type1')
+    config:
+      unique_key: client_id
+      strategy: timestamp
+      updated_at: valid_from
+      dbt_valid_to_current: "to_date('9999-12-31')"
