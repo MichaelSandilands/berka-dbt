@@ -1,0 +1,17 @@
+models:
+  - name: account_month
+    description: Each account's transactions, money in and money out, for each month it had any.
+  - name: account_month_view
+    description: account_month as a view.
+  - name: account_month_table
+    description: account_month as a table, rebuilt every run. The one production reads.
+  - name: account_month_incremental
+    description: account_month as an incremental model, with a lookback of lookback_months.
+  - name: account_month_mv
+    description: account_month as a materialised view, on Databricks only.
+  - name: bank_month
+    description: The whole bank's transactions, money in and money out, month by month.
+    columns:
+      - name: month
+        description: The first day of the month.
+        data_tests: [unique, not_null]

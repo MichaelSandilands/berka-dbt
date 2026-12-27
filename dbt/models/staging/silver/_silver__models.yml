@@ -1,0 +1,47 @@
+models:
+  - name: stg_silver__accounts
+    description: One row per account, from silver.account.
+    columns:
+      - name: account_id
+        description: Berka's account number.
+        data_tests: [unique, not_null]
+
+  - name: stg_silver__clients
+    description: One row per client, from silver.client.
+    columns:
+      - name: client_id
+        description: Berka's client number.
+        data_tests: [unique, not_null]
+
+  - name: stg_silver__dispositions
+    description: One row per client's right to an account, from silver.disp.
+    columns:
+      - name: disposition_id
+        description: Berka's disposition number.
+        data_tests: [unique, not_null]
+      - name: role
+        description: owner, or authorised user.
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: ["owner", "authorised user"]
+
+  - name: stg_silver__districts
+    description: One row per district, from silver.district.
+    columns:
+      - name: district_id
+        description: Berka's district number.
+        data_tests: [unique, not_null]
+
+  - name: stg_silver__transactions
+    description: One row per transaction posted to an account, from silver.trans.
+    columns:
+      - name: transaction_id
+        description: Berka's transaction number.
+        data_tests: [unique, not_null]
+      - name: direction
+        description: credit (money in) or debit (money out).
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: ["credit", "debit"]

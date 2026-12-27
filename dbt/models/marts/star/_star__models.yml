@@ -1,0 +1,73 @@
+models:
+  - name: dim_date
+    description: One row per calendar day, from the first transaction to the last.
+    columns:
+      - name: date_key
+        description: The date as yyyyMMdd.
+        data_tests: [unique, not_null]
+
+  - name: dim_district
+    description: One row per district. Plays two roles in the fact, the account's and the owner's.
+    columns:
+      - name: district_key
+        description: md5 of district_id.
+        data_tests: [unique, not_null]
+
+  - name: dim_account
+    description: One row per account.
+    columns:
+      - name: account_key
+        description: md5 of account_id.
+        data_tests: [unique, not_null]
+
+  - name: dim_client
+    description: One row per client.
+    columns:
+      - name: client_key
+        description: md5 of client_id.
+        data_tests: [unique, not_null]
+
+  - name: fact_transaction
+    description: >
+      One row per transaction posted to an account, joined to the account's owner only:
+      joining every client on the account would count a shared account's money twice.
+    columns:
+      - name: transaction_id
+        description: Berka's transaction number.
+        data_tests: [unique, not_null]
+      - name: date_key
+        description: The day it was posted.
+        data_tests:
+          - relationships:
+              arguments:
+                to: ref('dim_date')
+                field: date_key
+      - name: account_key
+        description: The account it was posted to.
+        data_tests:
+          - relationships:
+              arguments:
+                to: ref('dim_account')
+                field: account_key
+      - name: owner_key
+        description: The account's owner.
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('dim_client')
+                field: client_key
+      - name: account_district_key
+        description: The account's district.
+        data_tests:
+          - relationships:
+              arguments:
+                to: ref('dim_district')
+                field: district_key
+      - name: owner_district_key
+        description: The owner's district, which can differ from the account's.
+        data_tests:
+          - relationships:
+              arguments:
+                to: ref('dim_district')
+                field: district_key
