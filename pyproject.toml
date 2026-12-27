@@ -20,6 +20,8 @@ databricks = [
     "databricks-connect==19.*",
 ]
 dev = [
+    "dbt-core==1.12.*",
+    "dbt-databricks==1.13.*",
     "mypy>=2.5.0",
     "pre-commit>=4.7.0",
     "pytest>=9.2.0",
