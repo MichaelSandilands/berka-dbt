@@ -71,3 +71,27 @@ models:
               arguments:
                 to: ref('dim_district')
                 field: district_key
+
+unit_tests:
+  - name: a_shared_account_counts_each_transaction_once
+    description: Lab 01's trap. An account with an owner and an authorised user gives one row, the owner's.
+    model: fact_transaction
+    given:
+      - input: ref('stg_silver__transactions')
+        rows:
+          - {transaction_id: 1, account_id: 10, transaction_date: 1993-01-01, direction: credit, amount: 100.00}
+      - input: ref('stg_silver__accounts')
+        rows:
+          - {account_id: 10, district_id: 1}
+      - input: ref('stg_silver__dispositions')
+        rows:
+          - {disposition_id: 1, client_id: 100, account_id: 10, role: owner}
+          - {disposition_id: 2, client_id: 101, account_id: 10, role: authorised user}
+      - input: ref('stg_silver__clients')
+        rows:
+          - {client_id: 100, district_id: 2}
+          - {client_id: 101, district_id: 3}
+    expect:
+      rows:
+        # md5('100') and md5('2'): the owner, and the owner's district.
+        - {transaction_id: 1, owner_key: f899139df5e1059396431415e770c6dd, owner_district_key: c81e728d9d4c2f636f067f89cc14862c, amount: 100.00}
