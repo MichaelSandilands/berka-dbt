@@ -12,6 +12,8 @@ from airflow.providers.standard.operators.bash import BashOperator
 from airflow.sdk import dag
 
 BERKA = "/opt/berka/.venv/bin/berka-dbt"
+# The day each run is for, to dbt: a backfill of 14 December checks 14 December, not today.
+AS_OF = "--vars '{as_of: {{ ds }}}'"
 
 
 @dag(
@@ -35,13 +37,14 @@ def berka_daily() -> None:
         bash_command=BERKA + " load-ecb --date {{ ds }}",
         execution_timeout=timedelta(minutes=30),
     )
+    # The TARGET calendar, then the checks that read it: has the newest working day its rates?
     fresh = BashOperator(
         task_id="check_freshness",
-        bash_command=f"{BERKA} dbt source freshness --target azure --select source:ecb",
+        bash_command=f"{BERKA} dbt build --target azure --select target_closing_days+ {AS_OF}",
     )
     build = BashOperator(
         task_id="dbt_build",
-        bash_command=f"{BERKA} dbt build --target azure --selector production",
+        bash_command=f"{BERKA} dbt build --target azure --selector production {AS_OF}",
         execution_timeout=timedelta(hours=1),
     )
     # One after another: nothing is built on rates that didn't load.
