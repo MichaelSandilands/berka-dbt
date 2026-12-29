@@ -1,6 +1,9 @@
 models:
   - name: ecb_daily_rates
     description: The ECB's euro reference rates, one row per day and currency.
+    config:
+      meta:
+        purpose: Euro reference rates for converting amounts and checking market data. Not joined to Berka.
     columns:
       - name: rate_key
         description: md5 of the day and the currency.

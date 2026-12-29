@@ -1,6 +1,9 @@
 models:
   - name: dim_date
     description: One row per calendar day, from the first transaction to the last.
+    config:
+      meta:
+        purpose: Lets every report group by day, month and year without date arithmetic.
     columns:
       - name: date_key
         description: The date as yyyyMMdd.
@@ -8,6 +11,9 @@ models:
 
   - name: dim_district
     description: One row per district. Plays two roles in the fact, the account's and the owner's.
+    config:
+      meta:
+        purpose: Regional reporting, by where accounts are held and where their owners live.
     columns:
       - name: district_key
         description: md5 of district_id.
@@ -15,6 +21,9 @@ models:
 
   - name: dim_account
     description: One row per account.
+    config:
+      meta:
+        purpose: Account-level reporting, by statement frequency and the date each account opened.
     columns:
       - name: account_key
         description: md5 of account_id.
@@ -22,6 +31,9 @@ models:
 
   - name: dim_client
     description: One row per client.
+    config:
+      meta:
+        purpose: Client-level reporting by gender and age band. Holds personal data, so version 2 keeps only the birth year.
     latest_version: 2
     columns:
       - name: client_key
@@ -54,6 +66,9 @@ models:
     description: >
       One row per transaction posted to an account, joined to the account's owner only:
       joining every client on the account would count a shared account's money twice.
+    config:
+      meta:
+        purpose: The source of every money-flow report. Others build on it, so its shape is a contract.
     columns:
       - name: transaction_id
         description: Berka's transaction number.
