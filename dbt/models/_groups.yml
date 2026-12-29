@@ -1,0 +1,15 @@
+# Who answers for each gold table: a team with a mailbox, not a person, so the owner outlives
+# a reorganisation. BCBS 239 asks banks to name owners in the business and in IT; these are
+# the business owners. Every model under marts belongs to one (tests/test_dbt_governance.py).
+groups:
+  - name: retail_analytics
+    description: Reports on accounts, clients and their money. Owns the star and the aggregates.
+    owner:
+      name: Retail Banking Analytics
+      email: retail-analytics@example.com
+
+  - name: market_data
+    description: Reference data from outside the bank. Owns the ECB's rates and the TARGET calendar.
+    owner:
+      name: Market Data
+      email: market-data@example.com

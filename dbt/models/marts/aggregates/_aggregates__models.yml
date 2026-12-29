@@ -1,16 +1,34 @@
 models:
   - name: account_month
     description: Each account's transactions, money in and money out, for each month it had any.
+    config:
+      meta:
+        purpose: Monthly money in and out per account, for statements and account reviews.
   - name: account_month_view
     description: account_month as a view.
+    config:
+      meta:
+        purpose: Kept only to compare materialisations (docs/decisions/materialisation.md).
   - name: account_month_table
     description: account_month as a table, rebuilt every run. The one production reads.
+    config:
+      meta:
+        purpose: Monthly money in and out per account. The one production reads.
   - name: account_month_incremental
     description: account_month as an incremental model, with a lookback of lookback_months.
+    config:
+      meta:
+        purpose: Kept only to compare materialisations (docs/decisions/materialisation.md).
   - name: account_month_mv
     description: account_month as a materialised view, on Databricks only.
+    config:
+      meta:
+        purpose: Kept only to compare materialisations (docs/decisions/materialisation.md).
   - name: bank_month
     description: The whole bank's transactions, money in and money out, month by month.
+    config:
+      meta:
+        purpose: The whole bank's monthly flows, for management reporting.
     columns:
       - name: month
         description: The first day of the month.

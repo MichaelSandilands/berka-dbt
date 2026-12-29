@@ -16,10 +16,12 @@ from pathlib import Path
 import dlt
 from dbt.cli.main import dbtRunner
 
-from berka_dbt import credentials
+from berka_dbt import credentials, quality
 from berka_dbt.ecb import load_rates
 
 SECRETS = Path(os.environ.get("BERKA_SECRETS_DIR", "/run/secrets"))
+# Where dbt writes its records of a run: the image sets DBT_PROJECT_DIR.
+DBT_TARGET = Path(os.environ.get("DBT_PROJECT_DIR", "dbt")) / "target"
 CLIENT_SECRET = "databricks_client_secret"  # the Podman secret's name, and its file's
 DBT_SECRET_VAR = (
     "DBT_ENV_SECRET_DATABRICKS_CLIENT_SECRET"  # dbt hides DBT_ENV_SECRET_* values
@@ -66,13 +68,22 @@ def databricks_destination() -> object:
 
 
 def run_dbt(args: Sequence[str]) -> int:
-    """Run dbt in this process, with the secret where profiles.yml looks for it."""
+    """Run dbt in this process, with the secret where profiles.yml looks for it.
+
+    If the run fails after it started, end the log with what failed and whom to tell.
+    """
     os.environ[DBT_SECRET_VAR] = read_secret(CLIENT_SECRET)
     try:
         result = dbtRunner().invoke(list(args))
     finally:
         del os.environ[DBT_SECRET_VAR]
-    return 0 if result.success else 1
+    if result.success:
+        return 0
+    if hasattr(
+        getattr(result, "result", None), "results"
+    ):  # it ran, so it wrote its records
+        print(quality.report(quality.failures(DBT_TARGET)))
+    return 1
 
 
 def main(argv: Sequence[str] | None = None) -> int:

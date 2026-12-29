@@ -1,6 +1,9 @@
 models:
   - name: dim_date
     description: One row per calendar day, from the first transaction to the last.
+    config:
+      meta:
+        purpose: Lets every report group by day, month and year without date arithmetic.
     columns:
       - name: date_key
         description: The date as yyyyMMdd.
@@ -8,6 +11,9 @@ models:
 
   - name: dim_district
     description: One row per district. Plays two roles in the fact, the account's and the owner's.
+    config:
+      meta:
+        purpose: Regional reporting, by where accounts are held and where their owners live.
     columns:
       - name: district_key
         description: md5 of district_id.
@@ -15,6 +21,9 @@ models:
 
   - name: dim_account
     description: One row per account.
+    config:
+      meta:
+        purpose: Account-level reporting, by statement frequency and the date each account opened.
     columns:
       - name: account_key
         description: md5 of account_id.
@@ -22,6 +31,9 @@ models:
 
   - name: dim_client
     description: One row per client.
+    config:
+      meta:
+        purpose: Client-level reporting by gender and age band. Holds personal data, so version 2 keeps only the birth year.
     latest_version: 2
     columns:
       - name: client_key
@@ -54,12 +66,34 @@ models:
     description: >
       One row per transaction posted to an account, joined to the account's owner only:
       joining every client on the account would count a shared account's money twice.
+    config:
+      # Others build on this table, so its shape is a promise: dbt refuses to build it if the
+      # SQL's columns or types differ from these.
+      contract:
+        enforced: true
+      meta:
+        purpose: The source of every money-flow report. Others build on it, so its shape is a contract.
+    # Delta checks these on every write, here and on Databricks. CHECKs, not not_null
+    # constraints: open-source Delta takes NOT NULL only when a table is made, and dbt-spark
+    # adds it after ("Cannot change nullable column to non-nullable").
+    constraints:
+      - type: check
+        name: keys_present
+        expression: "transaction_id IS NOT NULL AND date_key IS NOT NULL AND account_key IS NOT NULL AND owner_key IS NOT NULL"
+      - type: check
+        name: known_direction
+        expression: "direction IN ('credit', 'debit')"
+      - type: check
+        name: amount_not_negative  # silver's own rule, kept in gold
+        expression: "amount >= 0"
     columns:
       - name: transaction_id
         description: Berka's transaction number.
+        data_type: int
         data_tests: [unique, not_null]
       - name: date_key
         description: The day it was posted.
+        data_type: int
         data_tests:
           - relationships:
               arguments:
@@ -67,6 +101,7 @@ models:
                 field: date_key
       - name: account_key
         description: The account it was posted to.
+        data_type: string
         data_tests:
           - relationships:
               arguments:
@@ -74,6 +109,7 @@ models:
                 field: account_key
       - name: owner_key
         description: The account's owner.
+        data_type: string
         data_tests:
           - not_null
           - relationships:
@@ -82,6 +118,7 @@ models:
                 field: client_key
       - name: account_district_key
         description: The account's district.
+        data_type: string
         data_tests:
           - relationships:
               arguments:
@@ -89,11 +126,27 @@ models:
                 field: district_key
       - name: owner_district_key
         description: The owner's district, which can differ from the account's.
+        data_type: string
         data_tests:
           - relationships:
               arguments:
                 to: ref('dim_district')
                 field: district_key
+      - name: direction
+        description: credit (money in) or debit (money out).
+        data_type: string
+      - name: operation
+        description: How the money moved, such as a cash withdrawal.
+        data_type: string
+      - name: k_symbol
+        description: What it was for, such as a loan payment, where Berka says.
+        data_type: string
+      - name: amount
+        description: The money, never negative; direction gives the sign.
+        data_type: decimal(15,2)
+      - name: balance_after
+        description: The account's balance after it.
+        data_type: decimal(15,2)
 
 unit_tests:
   - name: a_shared_account_counts_each_transaction_once

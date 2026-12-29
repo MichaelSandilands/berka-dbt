@@ -168,7 +168,9 @@ def dbt(spark: SparkSession) -> DbtRun:
     """Run one dbt command on the local Spark, as dbt("build", "--select", "x") would.
 
     silver=, history= and ecb= name the schemas the sources read; schema= the one dbt writes,
-    dbt_local unless a test wants a schema of its own. Each is passed to dbt, so none comes
+    dbt_local unless a test wants a schema of its own; as_of= the day a run is for, as Airflow's
+    {{ ds }}, today if it's not given. must_pass=False returns a failed run's results instead
+    of failing the test, for a test that wants to see dbt fail. Any other keyword is one more var. Each is passed to dbt, so none comes
     from your .env: dbt loads the .env in the folder it runs from. Returns what dbt returns: for
     "parse", the manifest.
     """
@@ -179,6 +181,9 @@ def dbt(spark: SparkSession) -> DbtRun:
         history: str = "history",
         ecb: str = "ecb",
         schema: str = "dbt_local",
+        as_of: str | None = None,
+        must_pass: bool = True,
+        **more: str,
     ) -> Any:
         command = [
             *args,
@@ -190,9 +195,12 @@ def dbt(spark: SparkSession) -> DbtRun:
         # --no-use-colors: a failure message without the terminal's colour codes in it.
         command += ["--target", "local", "--no-use-colors"]
         variables = (
-            f"{{silver_schema: {silver}, history_schema: {history}, ecb_schema: {ecb}}}"
+            f"silver_schema: {silver}, history_schema: {history}, ecb_schema: {ecb}"
         )
-        command += ["--vars", variables]
+        if as_of:
+            variables += f", as_of: {as_of}"
+        variables += "".join(f", {name}: {value}" for name, value in more.items())
+        command += ["--vars", "{" + variables + "}"]
         with mock.patch.dict(os.environ, {"DBT_LOCAL_SCHEMA": schema}):
             result = dbtRunner().invoke(command)
         # On a failure, say which nodes failed and why, not only that something did.
@@ -201,7 +209,8 @@ def dbt(spark: SparkSession) -> DbtRun:
             for r in getattr(result.result, "results", [])
             if r.status in ("error", "fail")
         ]
-        assert result.success, "\n".join(failed) or result.exception
+        assert result.success or not must_pass, "\n".join(failed) or result.exception
+        assert result.result is not None, result.exception
         return result.result
 
     return run
@@ -209,6 +218,7 @@ def dbt(spark: SparkSession) -> DbtRun:
 
 # The ECB's rates for one day, as dlt loads them: the recorded answer in tests/data.
 ECB_SAMPLE = Path(__file__).parent / "data" / "ecb_2026-12-18.csv"
+ECB_DAY = "2026-12-18"
 
 
 @pytest.fixture(scope="session")
@@ -233,5 +243,5 @@ def dbt_build(dbt: DbtRun, silver: str, ecb: str) -> str:
 
     Not Lab 03's history, which these tests don't keep: test_dbt_snapshots.py builds that.
     """
-    dbt("build", "--exclude", "source:history+", silver=silver)
+    dbt("build", "--exclude", "source:history+", silver=silver, as_of=ECB_DAY)
     return "dbt_local"

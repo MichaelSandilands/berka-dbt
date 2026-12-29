@@ -22,6 +22,12 @@ models:
     marts:
       +materialized: table
       +file_format: delta
+      star:
+        +group: retail_analytics
+      aggregates:
+        +group: retail_analytics
+      ecb:
+        +group: market_data
 
 snapshots:
   berka:
