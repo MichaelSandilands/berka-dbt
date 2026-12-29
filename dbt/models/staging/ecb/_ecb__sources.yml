@@ -5,14 +5,8 @@ sources:
     tables:
       - name: rates
         description: One row per day and currency, merged on both, so a re-run replaces and never adds.
-        # loaded_at is when rates last arrived: a day without rates loads none. The ECB publishes
-        # Monday to Friday, so on a Monday Friday's are three days old, and on Easter Monday
-        # Thursday's are four. Lab 08 replaces this with a check that knows the TARGET calendar.
-        config:
-          loaded_at_field: loaded_at
-          freshness:
-            warn_after: {count: 4, period: day}
-            error_after: {count: 5, period: day}
+        # Freshness is tests/ecb_rates_for_the_latest_target_day.sql: it knows the TARGET
+        # calendar, where an age in days can't.
         columns:
           - name: rate_date
             data_tests: [not_null]

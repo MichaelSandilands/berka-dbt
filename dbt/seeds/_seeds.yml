@@ -1,0 +1,16 @@
+seeds:
+  - name: target_closing_days
+    description: >
+      The days T2, the euro's payment system, is closed besides weekends, as the ECB lists
+      them: the ECB publishes no reference rates on these days. Reference data with an end:
+      add each year before it starts (target_calendar_reaches_as_of warns 30 days ahead).
+    config:
+      column_types:
+        closing_date: date
+        name: string
+      meta:
+        purpose: Tells the freshness check which days have no ECB rates.
+        source: https://www.ecb.europa.eu/paym/target/t2/html/index.en.html
+    columns:
+      - name: closing_date
+        data_tests: [unique, not_null]

@@ -20,11 +20,6 @@ def test_the_rates_mart_has_one_row_per_day_and_currency(
     ]
 
 
-def test_rates_loaded_now_are_fresh(dbt: DbtRun, ecb: str) -> None:
-    result: Any = dbt("source", "freshness", "--select", "source:ecb")
-    assert [r.status for r in result.results] == ["pass"]
-
-
 def test_production_leaves_out_history_unit_tests_and_the_comparison_models(
     dbt: DbtRun,
 ) -> None:
