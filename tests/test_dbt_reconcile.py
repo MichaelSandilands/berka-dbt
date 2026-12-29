@@ -1,11 +1,15 @@
 """The fact reconciled to silver: the same rows, and the same money."""
 
 from collections.abc import Callable
+from pathlib import Path
 from typing import Any
 
 from pyspark.sql import SparkSession
 
+from berka_dbt import quality
+
 DbtRun = Callable[..., Any]
+DBT_TARGET = Path(__file__).parent.parent / "dbt" / "target"
 
 
 def statuses(result: Any) -> dict[str, tuple[str, int | None]]:
@@ -42,3 +46,6 @@ def test_a_transaction_the_fact_drops_is_caught(
         must_pass=False,
     )
     assert statuses(result)[check] == ("fail", 2)  # the rows, and the money
+    # dbt's own records of the run say whom to tell.
+    owners = {f.name: f.owners for f in quality.failures(DBT_TARGET)}
+    assert owners[check] == ("Retail Banking Analytics <retail-analytics@example.com>",)
