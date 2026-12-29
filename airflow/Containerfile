@@ -1,0 +1,28 @@
+# Airflow 3.4.1's own image, with this project installed beside it. Both base images are pinned
+# by digest: every build starts from the same bytes, whatever the tag points at later.
+FROM ghcr.io/astral-sh/uv:0.13.14@sha256:c27ad011934a5ce853963fef628d402706dac38f6621bf9ccdae416e8fb225e8 AS uv
+FROM docker.io/apache/airflow:3.4.1-python3.12@sha256:b988b8debfe3aa993395fb5d276547e50c0e4dd38f53ecac457cb38586b8e3e7
+
+COPY --from=uv /uv /usr/local/bin/uv
+
+USER root
+RUN mkdir /opt/berka && chown airflow:root /opt/berka
+USER airflow
+WORKDIR /opt/berka
+
+# The project, in a venv of its own, from the lockfile: dbt and dlt never share Airflow's
+# packages. Built from the interpreter under Airflow's own venv (/home/airflow/.local), not from
+# that venv. Only the pipeline group: no tests, no Spark, no dev tools.
+ENV UV_PROJECT_ENVIRONMENT=/opt/berka/.venv \
+    UV_PYTHON=/usr/python/bin/python3.12 \
+    UV_PYTHON_DOWNLOADS=never \
+    UV_NO_CACHE=1 \
+    UV_COMPILE_BYTECODE=1
+COPY --chown=airflow:root pyproject.toml uv.lock README.md .python-version ./
+COPY --chown=airflow:root src ./src
+COPY --chown=airflow:root dbt ./dbt
+RUN env -u VIRTUAL_ENV uv sync --frozen --no-default-groups --group pipeline --no-editable
+
+# Where dbt finds its project and profile. No setting here is a secret.
+ENV DBT_PROJECT_DIR=/opt/berka/dbt \
+    DBT_PROFILES_DIR=/opt/berka/dbt

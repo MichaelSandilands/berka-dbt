@@ -1,0 +1,9 @@
+# Never in the image: settings, environments, git, and what dbt or Python leave behind.
+.env
+.venv
+.venv-databricks
+.git
+**/__pycache__
+dbt/target
+dbt/logs
+dbt/dbt_packages
