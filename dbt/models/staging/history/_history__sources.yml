@@ -7,4 +7,14 @@ sources:
         description: Each client's current address, overwritten by Lab 03's Type 1 MERGE.
         columns:
           - name: client_id
-            data_tests: [unique, not_null]
+            data_tests:
+              - unique
+              - not_null
+              # Before the snapshot records deletions, count them. 5,369 clients: one or two
+              # leaving is a warning to read; more than 50 (about 1%) is a broken extract.
+              - still_in_source:
+                  arguments:
+                    snapshot: client_address_by_check
+                  config:
+                    warn_if: ">0"
+                    error_if: ">{{ var('most_clients_gone', 50) }}"

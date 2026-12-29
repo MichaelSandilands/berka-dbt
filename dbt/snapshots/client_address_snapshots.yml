@@ -9,6 +9,9 @@ snapshots:
       strategy: check
       check_cols: [street, city, postcode]
       dbt_valid_to_current: "to_timestamp('9999-12-31')"
+      # A client gone from the source: the run that notices ends their current row. Without
+      # this, a deleted client would look current for ever.
+      hard_deletes: invalidate
 
   - name: client_address_by_date
     description: A new version whenever valid_from, the date the client moved, is newer.
