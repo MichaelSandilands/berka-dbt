@@ -1,0 +1,13 @@
+#!/usr/bin/env bash
+# Start Airflow in Podman, with a new 12-hour secret for the service principal.
+# Needs your own sign-ins, which the containers never see: `az login` and
+# `databricks auth login --profile azure`. Stop it with scripts/airflow-down.
+set -euo pipefail
+cd "$(dirname "$0")/.."
+berka=(uv run --env-file .env berka-dbt)
+compose=(podman-compose --env-file .env -f airflow/compose.yaml)
+
+"${berka[@]}" issue-secret    # Databricks issues it; Key Vault keeps it; nothing else does
+"${berka[@]}" podman-secrets  # Airflow's own secrets once, and Podman told to read Key Vault
+podman build --quiet --tag localhost/berka-airflow:dev --file airflow/Containerfile . >/dev/null
+"${compose[@]}" up -d
