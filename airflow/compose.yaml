@@ -1,0 +1,99 @@
+# Airflow 3.4.1 in rootless Podman: PostgreSQL, then one container for each part of Airflow.
+# Start and stop it with scripts/airflow-up and scripts/airflow-down, which make the secrets.
+# No secret is written here, in .env or in the image: each is a Podman secret, mounted as a
+# file only where it is needed, readable only by the airflow user.
+
+name: berka-airflow
+
+x-airflow: &airflow
+  # Built by scripts/airflow-up from airflow/Containerfile: the project, as merged, in Airflow's image.
+  image: localhost/berka-airflow:dev
+  environment: &airflow-env
+    AIRFLOW__CORE__EXECUTOR: LocalExecutor
+    AIRFLOW__CORE__AUTH_MANAGER: airflow.providers.fab.auth_manager.fab_auth_manager.FabAuthManager
+    AIRFLOW__CORE__LOAD_EXAMPLES: "false"
+    AIRFLOW__CORE__DAGS_ARE_PAUSED_AT_CREATION: "true"
+    AIRFLOW__CORE__EXECUTION_API_SERVER_URL: http://api-server:8080/execution/
+    # _CMD: Airflow runs the command to get the value, so the value is in no variable.
+    AIRFLOW__DATABASE__SQL_ALCHEMY_CONN_CMD: cat /run/secrets/airflow_db_conn
+    AIRFLOW__CORE__FERNET_KEY_CMD: cat /run/secrets/airflow_fernet_key
+    AIRFLOW__API_AUTH__JWT_SECRET_CMD: cat /run/secrets/airflow_jwt_secret
+  volumes:
+    # z, not Z: every Airflow container reads the DAGs, so the label must be shared.
+    - ./dags:/opt/airflow/dags:ro,z
+    # U: the volume belongs to the container's airflow user, not root.
+    - logs:/opt/airflow/logs:U
+  secrets:
+    - {source: airflow_db_conn, uid: "50000", mode: "0400"}
+    - {source: airflow_fernet_key, uid: "50000", mode: "0400"}
+    - {source: airflow_jwt_secret, uid: "50000", mode: "0400"}
+  depends_on:
+    postgres: {condition: service_healthy}
+
+services:
+  postgres:
+    image: docker.io/library/postgres:17@sha256:00bac32e99d4924150fa2a55aa5ae7ef0cea493b04f9484af55219ca20152a57
+    environment:
+      POSTGRES_USER: airflow
+      POSTGRES_DB: airflow
+      POSTGRES_PASSWORD_FILE: /run/secrets/airflow_db_password
+    secrets: [airflow_db_password]
+    volumes: [db:/var/lib/postgresql/data]
+    healthcheck: {test: ["CMD", "pg_isready", "-U", "airflow"], interval: 5s, retries: 12}
+
+  # Once: the database's tables, the one-slot pool every task shares, and an admin whose
+  # password you set yourself.
+  init:
+    <<: *airflow
+    entrypoint: /bin/bash
+    command:
+      - -c
+      - >-
+        airflow db migrate &&
+        airflow pools set databricks 1 "One writer at a time on Azure Databricks" &&
+        (airflow users list -o plain | grep -q '^admin ' ||
+        airflow users create --username admin --role Admin --firstname Berka --lastname Admin
+        --email admin@example.com --use-random-password)
+
+  api-server:
+    <<: *airflow
+    command: api-server
+    # Only this laptop can reach it, on the port .env names. Not 8080: Open WebUI has that.
+    ports: ["127.0.0.1:${AIRFLOW_WEB_PORT:?set AIRFLOW_WEB_PORT in .env}:8080"]
+    depends_on: {init: {condition: service_completed_successfully}}
+
+  dag-processor:
+    <<: *airflow
+    command: dag-processor
+    depends_on: {init: {condition: service_completed_successfully}}
+
+  # LocalExecutor: the scheduler runs the tasks, so only it gets the service principal's secret
+  # and the settings that say where Azure Databricks is.
+  scheduler:
+    <<: *airflow
+    command: scheduler
+    environment:
+      <<: *airflow-env
+      AZURE_DATABRICKS_HOST: ${AZURE_DATABRICKS_HOST:?set it in .env}
+      AZURE_DATABRICKS_HTTP_PATH: ${AZURE_DATABRICKS_HTTP_PATH:?set it in .env}
+      DATABRICKS_CLIENT_ID: ${DATABRICKS_CLIENT_ID:?set it in .env}
+      ECB_DATASET: ${ECB_DATASET:-ecb}
+      DBT_AZURE_SCHEMA: ${DBT_AZURE_SCHEMA:-analytics}
+      DBT_USE_COLORS: "false"  # Airflow's logs are text: no terminal colour codes in them
+    secrets:
+      - {source: airflow_db_conn, uid: "50000", mode: "0400"}
+      - {source: airflow_fernet_key, uid: "50000", mode: "0400"}
+      - {source: airflow_jwt_secret, uid: "50000", mode: "0400"}
+      - {source: databricks_client_secret, uid: "50000", mode: "0400"}
+    depends_on: {init: {condition: service_completed_successfully}}
+
+volumes:
+  db: {}
+  logs: {}
+
+secrets:
+  airflow_db_password: {external: true}
+  airflow_db_conn: {external: true}
+  airflow_fernet_key: {external: true}
+  airflow_jwt_secret: {external: true}
+  databricks_client_secret: {external: true}

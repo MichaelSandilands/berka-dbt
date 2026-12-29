@@ -1,0 +1,17 @@
+#!/usr/bin/env bash
+# Stop Airflow and revoke the service principal's secret. The containers go, and with them
+# the copies of their secrets. With --everything, Airflow's database, logs and own secrets go too.
+set -euo pipefail
+cd "$(dirname "$0")/.."
+compose=(podman-compose --env-file .env -f airflow/compose.yaml)
+
+if [[ "${1:-}" == "--everything" ]]; then
+    "${compose[@]}" down --volumes
+    for name in airflow_db_password airflow_db_conn airflow_fernet_key airflow_jwt_secret; do
+        podman secret rm --ignore "$name" >/dev/null
+    done
+else
+    "${compose[@]}" down
+fi
+uv run --env-file .env berka-dbt revoke-secret
+podman secret rm --ignore databricks_client_secret >/dev/null

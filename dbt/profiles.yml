@@ -11,6 +11,20 @@ berka:
       catalog: berka
       schema: "dbt_{{ env_var('DBT_DEVELOPER') }}"
       threads: 4
+    # The scheduled run, on Azure Databricks, signed in as the service principal sp-berka-airflow
+    # (OAuth machine to machine). Only Airflow's containers use it. The secret is never in a
+    # file dbt reads: berka-dbt reads it from Podman's secret, for the run only, and dbt hides
+    # DBT_ENV_SECRET_ values in its logs.
+    azure:
+      type: databricks
+      auth_type: oauth
+      host: "{{ env_var('AZURE_DATABRICKS_HOST') }}"
+      http_path: "{{ env_var('AZURE_DATABRICKS_HTTP_PATH') }}"
+      client_id: "{{ env_var('DATABRICKS_CLIENT_ID') }}"
+      client_secret: "{{ env_var('DBT_ENV_SECRET_DATABRICKS_CLIENT_SECRET') }}"
+      catalog: berka
+      schema: "{{ env_var('DBT_AZURE_SCHEMA', 'analytics') }}"
+      threads: 4
     # The tests, on the local Spark that pytest starts. Nothing leaves the laptop.
     local:
       type: spark
