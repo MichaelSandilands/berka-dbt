@@ -18,6 +18,8 @@ x-airflow: &airflow
     AIRFLOW__DATABASE__SQL_ALCHEMY_CONN_CMD: cat /run/secrets/airflow_db_conn
     AIRFLOW__CORE__FERNET_KEY_CMD: cat /run/secrets/airflow_fernet_key
     AIRFLOW__API_AUTH__JWT_SECRET_CMD: cat /run/secrets/airflow_jwt_secret
+    # The address in an alert's link to a log: the web page, as this laptop reaches it.
+    AIRFLOW__API__BASE_URL: http://localhost:${AIRFLOW_WEB_PORT:?set AIRFLOW_WEB_PORT in .env}
   volumes:
     # z, not Z: every Airflow container reads the DAGs, so the label must be shared.
     - ./dags:/opt/airflow/dags:ro,z
@@ -80,12 +82,24 @@ services:
       ECB_DATASET: ${ECB_DATASET:-ecb}
       DBT_AZURE_SCHEMA: ${DBT_AZURE_SCHEMA:-analytics}
       DBT_USE_COLORS: "false"  # Airflow's logs are text: no terminal colour codes in them
+      # Where a failed task's alert is sent: Mailpit, on Airflow's network. No password, so
+      # nothing secret in it. A bank's relay has one, and it would be a Podman secret.
+      AIRFLOW_CONN_SMTP_DEFAULT: smtp://mailpit:1025?disable_ssl=true&disable_tls=true
     secrets:
       - {source: airflow_db_conn, uid: "50000", mode: "0400"}
       - {source: airflow_fernet_key, uid: "50000", mode: "0400"}
       - {source: airflow_jwt_secret, uid: "50000", mode: "0400"}
       - {source: databricks_client_secret, uid: "50000", mode: "0400"}
-    depends_on: {init: {condition: service_completed_successfully}}
+    depends_on:
+      init: {condition: service_completed_successfully}
+      mailpit: {condition: service_started}
+
+  # Where alerts arrive on this laptop: Mailpit keeps every message Airflow sends, to read on
+  # the port .env names. At a bank, this is the mail relay that reaches the on-call's phone.
+  mailpit:
+    image: docker.io/axllent/mailpit:v1.35.1@sha256:1f1a10999bb1ff72519f4d2693b1e08d878dd90f3beeb6abb5ecf1889f960721
+    user: "65534"  # nobody: it needs no rights of its own
+    ports: ["127.0.0.1:${MAILPIT_WEB_PORT:?set MAILPIT_WEB_PORT in .env}:8025"]
 
 volumes:
   db: {}

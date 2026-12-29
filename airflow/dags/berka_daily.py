@@ -8,12 +8,25 @@ sp-berka-airflow: its secret is a file Podman mounts, read by berka-dbt, never b
 from datetime import timedelta
 
 import pendulum
+from airflow.providers.smtp.notifications.smtp import SmtpNotifier
 from airflow.providers.standard.operators.bash import BashOperator
 from airflow.sdk import dag
 
 BERKA = "/opt/berka/.venv/bin/berka-dbt"
 # The day each run is for, to dbt: a backfill of 14 December checks 14 December, not today.
 AS_OF = "--vars '{as_of: {{ ds }}}'"
+
+# When a task has failed for good, after its retries, the on-call hears, through the connection
+# smtp_default. The log the mail links to ends with what failed and whom to tell.
+ALERT = SmtpNotifier(
+    to="berka-oncall@example.com",
+    from_email="airflow@example.com",
+    subject="berka_daily: {{ ti.task_id }} failed for {{ ds }}",
+    html_content=(
+        "<p>{{ ti.task_id }} failed for {{ ds }}, after {{ ti.try_number }} tries.</p>"
+        '<p><a href="{{ ti.log_url }}">Its log</a> ends with what failed and whom to tell.</p>'
+    ),
+)
 
 
 @dag(
@@ -27,6 +40,7 @@ AS_OF = "--vars '{as_of: {{ ds }}}'"
         # One slot, shared by every task of every run, scheduled or backfill: only one writes
         # to Azure at a time. A backfill counts its runs apart from max_active_runs.
         "pool": "databricks",
+        "on_failure_callback": ALERT,
     },
     tags=["berka-dbt"],
 )
