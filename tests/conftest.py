@@ -12,6 +12,7 @@ import pytest
 from dbt.cli.main import dbtRunner
 from pyspark.sql import SparkSession
 
+from berka_dbt.ecb import parse_rates
 from berka_dbt.local import with_delta
 from berka_dbt.star import build_star
 
@@ -166,8 +167,9 @@ DbtRun = Callable[..., Any]
 def dbt(spark: SparkSession) -> DbtRun:
     """Run one dbt command on the local Spark, as dbt("build", "--select", "x") would.
 
-    silver= and history= name the schemas the sources read; schema= the one dbt writes,
-    dbt_local unless a test wants a schema of its own. Returns what dbt returns: for
+    silver=, history= and ecb= name the schemas the sources read; schema= the one dbt writes,
+    dbt_local unless a test wants a schema of its own. Each is passed to dbt, so none comes
+    from your .env: dbt loads the .env in the folder it runs from. Returns what dbt returns: for
     "parse", the manifest.
     """
 
@@ -175,6 +177,7 @@ def dbt(spark: SparkSession) -> DbtRun:
         *args: str,
         silver: str = "silver",
         history: str = "history",
+        ecb: str = "ecb",
         schema: str = "dbt_local",
     ) -> Any:
         command = [
@@ -186,7 +189,10 @@ def dbt(spark: SparkSession) -> DbtRun:
         ]
         # --no-use-colors: a failure message without the terminal's colour codes in it.
         command += ["--target", "local", "--no-use-colors"]
-        command += ["--vars", f"{{silver_schema: {silver}, history_schema: {history}}}"]
+        variables = (
+            f"{{silver_schema: {silver}, history_schema: {history}, ecb_schema: {ecb}}}"
+        )
+        command += ["--vars", variables]
         with mock.patch.dict(os.environ, {"DBT_LOCAL_SCHEMA": schema}):
             result = dbtRunner().invoke(command)
         # On a failure, say which nodes failed and why, not only that something did.
@@ -201,9 +207,29 @@ def dbt(spark: SparkSession) -> DbtRun:
     return run
 
 
+# The ECB's rates for one day, as dlt loads them: the recorded answer in tests/data.
+ECB_SAMPLE = Path(__file__).parent / "data" / "ecb_2026-12-18.csv"
+
+
 @pytest.fixture(scope="session")
-def dbt_build(dbt: DbtRun, silver: str) -> str:
-    """The whole dbt project, built and tested once from silver into dbt_local.
+def ecb(spark: SparkSession) -> str:
+    """A schema named ecb, holding one day's rates, loaded now. Returns its name."""
+    loaded_at = dt.datetime.now(dt.UTC).replace(tzinfo=None)
+    rows = [
+        (r.rate_date, r.currency, r.rate, loaded_at)
+        for r in parse_rates(ECB_SAMPLE.read_text())
+    ]
+    columns = "rate_date DATE, currency STRING, rate DECIMAL(18,6), loaded_at TIMESTAMP"
+    spark.sql("CREATE SCHEMA IF NOT EXISTS ecb")
+    spark.createDataFrame(rows, columns).write.format("delta").mode(
+        "overwrite"
+    ).saveAsTable("ecb.rates")
+    return "ecb"
+
+
+@pytest.fixture(scope="session")
+def dbt_build(dbt: DbtRun, silver: str, ecb: str) -> str:
+    """The whole dbt project, built and tested once from silver and ecb into dbt_local.
 
     Not Lab 03's history, which these tests don't keep: test_dbt_snapshots.py builds that.
     """

@@ -1,0 +1,10 @@
+models:
+  - name: ecb_daily_rates
+    description: The ECB's euro reference rates, one row per day and currency.
+    columns:
+      - name: rate_key
+        description: md5 of the day and the currency.
+        data_tests: [unique, not_null]
+      - name: rate
+        description: Units of the currency per euro.
+        data_tests: [not_null]
