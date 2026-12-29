@@ -25,6 +25,11 @@ Phase 4 of a data engineering curriculum.
   dates
 - Lab 03's address history snapshotted by dbt two ways, compared with its Type 2 MERGE, and a
   check of the project against dbt 2: see [docs/dbt-v2-check.md](docs/dbt-v2-check.md)
+- The ECB's daily euro reference rates loaded to bronze with dlt, merged so that a re-run
+  never doubles a row, and modelled in dbt as a second source
+- A daily run in Airflow 3.4.1, in rootless Podman, that builds and tests the project on Azure
+  Databricks as a service principal whose secret lives 12 hours in Key Vault: see
+  [docs/decisions/orchestration.md](docs/decisions/orchestration.md)
 - Every model tested on a local Spark, and every report reconciled with silver
 - ruff, mypy strict, coverage and pre-commit on every change, and CI on every pull request
 
@@ -43,6 +48,12 @@ own, `berka.dbt_<you>`.
 `scripts/dbt docs generate`, then `scripts/dbt docs serve --port 8081`, shows every model's
 description and the lineage graph, from silver to the aggregates.
 
+The daily run needs Podman, podman-compose, the Azure CLI and the Databricks CLI, an Azure
+Databricks workspace, and a service principal that owns the schemas it writes. Fill in the
+Azure part of `.env`, sign in with `az login` and `databricks auth login --profile azure`, then
+`scripts/airflow-up`. Airflow's page is on the port `AIRFLOW_WEB_PORT` names, on this laptop
+only. `scripts/airflow-down` stops it and revokes the secret.
+
 ## The data
 
 The models and loads read `berka.silver`, which berka-lakehouse builds in Databricks from Berka's files.
@@ -55,6 +66,11 @@ copied here.
 [Faker](https://pypi.org/project/Faker/) (MIT), from a fixed seed. Every row made from them has
 `is_synthetic = true`. No real person's address is used.
 
+**ECB rates:** the euro foreign exchange reference rates, from the
+[ECB Data Portal](https://data.ecb.europa.eu). The ECB allows free use of them, on
+conditions: when they are reproduced, "it must appear accurately and the ECB must be cited as
+the source". Source: ECB. The tests keep four rates of one day in `tests/data`.
+
 ## Layout
 
     src/berka_dbt/models/    the star's models, one SELECT each
@@ -62,7 +78,10 @@ copied here.
     src/berka_dbt/loads/     the vault's loads, one statement each
     src/berka_dbt/scd/       the address history's loads and questions
     src/berka_dbt/           the code that builds and reconciles them
+    src/berka_dbt/           also the daily run's commands: the ECB load and the secret
     dbt/                     the dbt project: sources, models, tests and snapshots
+    airflow/                 the image, the compose file and the DAG
+    scripts/                 dbt, Databricks Connect, and Airflow up and down
     tests/                   tests, run on a local Spark
     docs/                    the star's design, the star and vault compared, and decisions
     lab/                     the lab notebooks, each in three editor versions
