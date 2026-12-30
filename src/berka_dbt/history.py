@@ -3,15 +3,20 @@
 Berka has no addresses, so the source, `address_changes`, is invented by
 `berka_dbt.addresses` and marked synthetic. Each change says where a client lived from a
 date (valid time) and when the bank recorded it (transaction time). The loads are SQL files
-in `berka_dbt/scd`.
+in `berka_dbt/scd`. Spark is imported only where it's used: the daily run on Azure uses this
+module without it (`berka_dbt.warehouse`).
 """
 
+from __future__ import annotations
+
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from datetime import date, datetime
 from importlib.resources import files
+from typing import TYPE_CHECKING, Any
 
-from pyspark.sql import DataFrame, SparkSession
-from pyspark.sql import functions as F
+if TYPE_CHECKING:
+    from pyspark.sql import DataFrame, SparkSession
 
 
 @dataclass(frozen=True)
@@ -48,12 +53,23 @@ HISTORY_TABLES = {
 LOADS = ["client_address_type1", "client_address_type2"]
 
 
+# Runs one SQL statement and returns its first row, if it has one: on Spark, or on a
+# SQL warehouse (berka_dbt.warehouse). The loads are the same SQL on both.
+Statement = Callable[[str], Mapping[str, Any] | None]
+
+
+def history_tables_sql(history: str) -> list[str]:
+    """The statements that make each table if it doesn't exist. Existing rows are kept."""
+    return [
+        f"CREATE TABLE IF NOT EXISTS {history}.{name} ({columns}) USING DELTA"
+        for name, columns in HISTORY_TABLES.items()
+    ]
+
+
 def create_history_tables(spark: SparkSession, history: str) -> None:
     """Make each table if it doesn't exist. Existing rows are kept."""
-    for name, columns in HISTORY_TABLES.items():
-        spark.sql(
-            f"CREATE TABLE IF NOT EXISTS {history}.{name} ({columns}) USING DELTA"
-        )
+    for statement in history_tables_sql(history):
+        spark.sql(statement)
 
 
 def save_changes(
@@ -63,6 +79,8 @@ def save_changes(
 
     Times go to Spark as text, so they mean the same in every time zone.
     """
+    from pyspark.sql import functions as F
+
     create_history_tables(spark, history)
     rows = [
         (
@@ -109,10 +127,22 @@ def load_history(
     gained ("inserted") and the rows changed in place ("updated").
     """
     create_history_tables(spark, history)
+
+    def run(sql: str) -> Mapping[str, Any] | None:
+        row = spark.sql(sql).first()
+        return None if row is None else row.asDict()
+
+    return merge_history(run, history, recorded_by)
+
+
+def merge_history(
+    run: Statement, history: str, recorded_by: str
+) -> dict[str, dict[str, int]]:
+    """Run each load in LOADS with `run`, and return what each MERGE says it did."""
     changes = known_by(history, recorded_by)
     merged = {}
     for name in LOADS:
-        result = spark.sql(scd_sql(name, changes=changes, history=history)).first()
+        result = run(scd_sql(name, changes=changes, history=history))
         assert result is not None
         merged[name] = {
             "inserted": result["num_inserted_rows"],
