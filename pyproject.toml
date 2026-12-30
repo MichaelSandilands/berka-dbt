@@ -38,6 +38,8 @@ local = [
     "pyspark>=4.3.0",
 ]
 pipeline = [
+    "databricks-sdk>=0.157",
+    "databricks-sql-connector>=4.9",
     "dbt-core==1.12.*",
     "dbt-databricks==1.13.*",
     "dlt[databricks]==1.34.*",
