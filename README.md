@@ -59,6 +59,34 @@ Azure part of `.env`, sign in with `az login` and `databricks auth login --profi
 arrive in Mailpit on `MAILPIT_WEB_PORT`, both on this laptop only. `scripts/airflow-down` stops
 it and revokes the secret.
 
+## How it runs
+
+Every working day at 16:30 in Frankfurt, after the ECB publishes, Airflow runs four tasks on
+Azure Databricks, signed in as the service principal `sp-berka-airflow`:
+
+```mermaid
+flowchart LR
+  subgraph laptop [Laptop: Airflow 3.4.1 in rootless Podman]
+    load_ecb --> check_freshness --> dbt_build
+    load_history --> dbt_build
+    mailpit["Mailpit"]
+  end
+  subgraph azure [Azure]
+    vault["Key Vault: a 12-hour secret"]
+    subgraph databricks [Azure Databricks, berka catalog]
+      ecb[("ecb")]
+      landing[("history.landing volume")]
+      history[("history")]
+      analytics[("analytics")]
+    end
+  end
+  ecbportal["ECB Data Portal"] --> load_ecb --> ecb
+  addresses["Address system: CSV files"] --> landing
+  landing -- COPY INTO, then MERGE --> load_history --> history
+  dbt_build -- models, snapshots, tests --> analytics
+  vault -. scripts/airflow-up .-> laptop
+  dbt_build -. a task fails for good .-> mailpit
+```
 
 ## Lineage
 
@@ -130,6 +158,33 @@ flowchart LR
   stg_silver__districts --> dim_district
   stg_silver__transactions --> dim_date
   stg_silver__transactions --> fact_transaction
+```
+
+## What it cost
+
+Phase 4's Azure work, from 27 December 2026 to the teardown: EUR <amount>, read from Cost
+Management on <date>. Free Edition, used for Labs 01 to 06, costs nothing.
+
+```
+
+`## Lineage` is Task 2's, unchanged. Fill in the amount and the date from your query. Under
+"What it shows":
+
+```markdown
+- The address history on Azure: the address system's files loaded with COPY INTO, merged
+  into Type 1 and Type 2 by the daily run, and snapshotted by dbt. One client's move, followed
+  from a file to both snapshots with the right dates: see [docs/proof.md](docs/proof.md)
+```
+
+in "How to check it", the count: `145 pytest tests, with 100% coverage, and dbt's 47 data
+tests and 1 unit test.`, and in "Layout":
+
+```
+    src/berka_dbt/           also the daily run's commands: the ECB load, the address
+                             history's loads on Azure, the secret and the lineage graph
+    scripts/                 dbt, Databricks Connect, SQL on Azure, and Airflow up and down
+    docs/                    the star's design, the star and vault compared, quality, the
+                             proof, decisions
 ```
 
 ## The data
