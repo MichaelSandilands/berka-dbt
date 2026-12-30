@@ -1,17 +1,18 @@
 import os
 from datetime import date
 from pathlib import Path
-from typing import Any
+from typing import Any, Self
 
 import pytest
 
-from berka_dbt import pipeline
+from berka_dbt import pipeline, warehouse
 
 SETTINGS = {
     "AZURE_DATABRICKS_HOST": "adb-1.2.azuredatabricks.net",
     "AZURE_DATABRICKS_HTTP_PATH": "/sql/1.0/warehouses/0",
     "DATABRICKS_CLIENT_ID": "an-application-id",
     "ECB_DATASET": "ecb",
+    "HISTORY_SCHEMA": "history",
 }
 
 
@@ -80,3 +81,77 @@ def test_load_ecb_loads_the_day_it_is_given(
     assert pipeline.main(["load-ecb", "--date", "2026-12-18"]) == 0
     assert calls == [(date(2026, 12, 18), "ecb")]
     assert "loaded 29 rates for 2026-12-18" in capsys.readouterr().out
+
+
+class Connection:
+    """A warehouse connection that hands out one cursor, as the SQL connector does."""
+
+    def __init__(self, opened: list[tuple[str, ...]], *args: str) -> None:
+        opened.append(args)
+
+    def __enter__(self) -> Self:
+        return self
+
+    def __exit__(self, *exc: object) -> None:
+        return None
+
+    def cursor(self) -> Self:
+        return self
+
+
+def test_load_history_merges_what_was_recorded_by_the_runs_time(
+    secrets: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    opened: list[tuple[str, ...]] = []
+    calls: list[tuple[str, str]] = []
+
+    def load_history(cursor: object, history: str, recorded_by: str) -> object:
+        calls.append((history, recorded_by))
+        return {"address_changes": {"inserted": 1, "updated": 0}}
+
+    monkeypatch.setattr(warehouse, "connect", lambda *a: Connection(opened, *a))
+    monkeypatch.setattr(warehouse, "load_history", load_history)
+    # Airflow passes the run's time, {{ ts }}: here 16:30 in Frankfurt.
+    args = ["load-history", "--recorded-by", "2026-12-30T16:30:00+01:00"]
+    assert pipeline.main(args) == 0
+    assert opened == [
+        (
+            "adb-1.2.azuredatabricks.net",
+            "/sql/1.0/warehouses/0",
+            "an-application-id",
+            "not-a-real-secret",
+        )
+    ]
+    assert calls == [("history", "2026-12-30 15:30:00")]
+    assert capsys.readouterr().out == (
+        "history.address_changes: 1 inserted, 0 updated\n"
+    )
+
+
+def test_the_first_extract_is_delivered_once_to_the_landing_folder(
+    secrets: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    opened: list[tuple[str, ...]] = []
+    delivered: list[tuple[str, bytes]] = []
+
+    class Files:
+        def upload(self, path: str, contents: Any, *, overwrite: bool) -> None:
+            delivered.append((path, contents.read()))
+
+    monkeypatch.setattr(warehouse, "connect", lambda *a: Connection(opened, *a))
+    made: list[str] = []
+    monkeypatch.setattr(
+        warehouse, "setup", lambda cursor, history: made.append(history)
+    )
+    monkeypatch.setattr(warehouse, "client_ids", lambda cursor: [1, 2, 3])
+    monkeypatch.setattr(
+        warehouse,
+        "workspace",
+        lambda *a: type("Workspace", (), {"files": Files()})(),
+    )
+    assert pipeline.main(["first-extract"]) == 0
+    path = "/Volumes/berka/history/landing/address_changes/first-extract.csv"
+    assert capsys.readouterr().out == f"delivered 5 changes to {path}\n"
+    assert made == ["history"]  # the volume is made before anything is delivered to it
+    assert [p for p, _ in delivered] == [path]
+    assert delivered[0][1].count(b"\n") == 6  # the header and five changes

@@ -20,7 +20,7 @@ def test_the_rates_mart_has_one_row_per_day_and_currency(
     ]
 
 
-def test_production_leaves_out_history_unit_tests_and_the_comparison_models(
+def test_production_builds_the_history_but_not_unit_tests_or_comparison_models(
     dbt: DbtRun,
 ) -> None:
     # account_month_mv isn't here: it's built only on Databricks, so the local target never has it.
@@ -36,11 +36,6 @@ def test_production_leaves_out_history_unit_tests_and_the_comparison_models(
     production = set(dbt("ls", "--selector", "production", *built))
     everything = set(dbt("ls", *built))
     assert everything - production == {
-        "client_address_by_check",
-        "client_address_by_date",
-        "source_not_null_history_client_address_type1_client_id",
-        "source_unique_history_client_address_type1_client_id",
-        "source_still_in_source_history_client_address_type1_client_id__client_address_by_check",
         "a_shared_account_counts_each_transaction_once",
         "account_month_view",
         "account_month_incremental",

@@ -1,0 +1,14 @@
+#!/usr/bin/env bash
+# Run one SQL statement on the Azure warehouse as you, with your own Databricks sign-in, and
+# print its columns and rows, tab-separated. Which warehouse: the end of AZURE_DATABRICKS_HTTP_PATH.
+#   scripts/sql "SELECT ..."
+set -euo pipefail
+path=$(grep -E '^AZURE_DATABRICKS_HTTP_PATH=' .env | cut -d= -f2-)
+body=$(jq -n --arg w "${path##*/}" --arg s "$1" \
+    '{warehouse_id: $w, statement: $s, catalog: "berka", wait_timeout: "50s"}')
+databricks api post /api/2.0/sql/statements --profile azure --json "$body" | jq -r '
+    if .status.state == "SUCCEEDED" then
+        (.manifest.schema.columns // [] | map(.name) | @tsv), (.result.data_array // [] | .[] | @tsv)
+    else
+        "\(.status.state): \(.status.error.message // "")"
+    end'

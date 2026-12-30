@@ -1,4 +1,7 @@
-"""What the Airflow DAG runs: `berka-dbt load-ecb --date DAY`, and `berka-dbt dbt ARGS`.
+"""What the Airflow DAG runs, and the commands around it.
+
+Daily: `berka-dbt load-ecb --date DAY`, `berka-dbt load-history --recorded-by TIME` and
+`berka-dbt dbt ARGS`. Once: `berka-dbt first-extract`.
 
 Settings that aren't secret come from the environment (the compose file sets them from .env).
 The service principal's secret is read from the file Podman mounts, only when it's needed,
@@ -7,16 +10,19 @@ environment.
 """
 
 import argparse
+import json
 import os
 import shutil
 from collections.abc import Sequence
-from datetime import date
+from datetime import UTC, date, datetime
 from pathlib import Path
+from typing import Any
 
 import dlt
 from dbt.cli.main import dbtRunner
 
-from berka_dbt import credentials, quality
+from berka_dbt import credentials, lineage, quality, warehouse
+from berka_dbt.addresses import fake_address_changes
 from berka_dbt.ecb import load_rates
 
 SECRETS = Path(os.environ.get("BERKA_SECRETS_DIR", "/run/secrets"))
@@ -67,6 +73,51 @@ def databricks_destination() -> object:
     )
 
 
+def connect() -> Any:
+    """The SQL warehouse, signed in as the service principal."""
+    return warehouse.connect(
+        setting("AZURE_DATABRICKS_HOST"),
+        setting("AZURE_DATABRICKS_HTTP_PATH"),
+        setting("DATABRICKS_CLIENT_ID"),
+        read_secret(CLIENT_SECRET),
+    )
+
+
+def utc(moment: datetime) -> str:
+    """A time as UTC, in the form the loads compare recorded_at with."""
+    return moment.astimezone(UTC).strftime("%Y-%m-%d %H:%M:%S")
+
+
+def load_history(recorded_by: datetime) -> int:
+    """Load the address system's new files, then merge every change recorded by then."""
+    history = setting("HISTORY_SCHEMA")
+    with connect() as connection, connection.cursor() as cursor:
+        loaded = warehouse.load_history(cursor, history, utc(recorded_by))
+    for table, rows in loaded.items():
+        print(
+            f"{history}.{table}: {rows['inserted']} inserted, {rows['updated']} updated"
+        )
+    return 0
+
+
+def first_extract() -> int:
+    """Deliver Lab 03's invented history, once, as the address system's first file."""
+    history = setting("HISTORY_SCHEMA")
+    with connect() as connection, connection.cursor() as cursor:
+        warehouse.setup(cursor, history)  # the volume to deliver to
+        changes = fake_address_changes(warehouse.client_ids(cursor), warehouse.SEED)
+    files = warehouse.workspace(
+        setting("AZURE_DATABRICKS_HOST"),
+        setting("DATABRICKS_CLIENT_ID"),
+        read_secret(CLIENT_SECRET),
+    ).files
+    path = warehouse.deliver(
+        files, history, warehouse.FIRST_EXTRACT, warehouse.extract(changes)
+    )
+    print(f"delivered {len(changes)} changes to {path}")
+    return 0
+
+
 def run_dbt(args: Sequence[str]) -> int:
     """Run dbt in this process, with the secret where profiles.yml looks for it.
 
@@ -87,11 +138,25 @@ def run_dbt(args: Sequence[str]) -> int:
 
 
 def main(argv: Sequence[str] | None = None) -> int:
-    """The command line: `load-ecb`, `dbt`, and on the laptop `issue-secret`, `podman-secrets`, `revoke-secret`."""
+    """The command line.
+
+    In Airflow: `load-ecb`, `load-history`, `dbt` and `first-extract`. On the laptop:
+    `issue-secret`, `podman-secrets`, `revoke-secret` and `lineage`.
+    """
     parser = argparse.ArgumentParser(prog="berka-dbt")
     commands = parser.add_subparsers(dest="command", required=True)
     load = commands.add_parser("load-ecb", help="load one day's ECB rates to bronze")
     load.add_argument("--date", type=date.fromisoformat, required=True)
+    history = commands.add_parser(
+        "load-history", help="new address files, then the Type 1 and Type 2 MERGEs"
+    )
+    history.add_argument("--recorded-by", type=datetime.fromisoformat, required=True)
+    commands.add_parser(
+        "first-extract", help="Lab 03's invented history, delivered once"
+    )
+    commands.add_parser(
+        "lineage", help="the lineage graph, in Mermaid, from dbt's last parse"
+    )
     dbt = commands.add_parser("dbt", help="run dbt as the service principal")
     dbt.add_argument("args", nargs=argparse.REMAINDER)
     commands.add_parser("issue-secret", help="a new short-lived secret, into Key Vault")
@@ -122,4 +187,12 @@ def main(argv: Sequence[str] | None = None) -> int:
         )
         print(f"loaded {rows} rates for {options.date}")
         return 0
+    if options.command == "lineage":
+        manifest = json.loads((DBT_TARGET / "manifest.json").read_text())
+        print(lineage.mermaid(manifest), end="")
+        return 0
+    if options.command == "load-history":
+        return load_history(options.recorded_by)
+    if options.command == "first-extract":
+        return first_extract()
     return run_dbt(options.args)
