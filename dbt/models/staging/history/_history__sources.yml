@@ -1,7 +1,10 @@
 sources:
   - name: history
-    description: Lab 03's address history, which berka_dbt.history loads.
-    schema: "{{ var('history_schema', 'history') }}"
+    description: >
+      Lab 03's address history: berka_dbt.history loads it on Spark, and berka_dbt.warehouse
+      on Azure, from the files the address system delivers.
+    # The tests name a schema of their own; the daily run takes HISTORY_SCHEMA from .env.
+    schema: "{{ var('history_schema', env_var('HISTORY_SCHEMA', 'history')) }}"
     tables:
       - name: client_address_type1
         description: Each client's current address, overwritten by Lab 03's Type 1 MERGE.

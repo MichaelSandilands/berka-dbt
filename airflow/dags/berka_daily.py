@@ -56,6 +56,13 @@ def berka_daily() -> None:
         task_id="check_freshness",
         bash_command=f"{BERKA} dbt build --target azure --select target_closing_days+ {AS_OF}",
     )
+    # The address system's new files, then Lab 03's MERGEs: every change recorded by the run's
+    # time. A rerun loads nothing twice.
+    history = BashOperator(
+        task_id="load_history",
+        bash_command=BERKA + " load-history --recorded-by {{ ts }}",
+        execution_timeout=timedelta(minutes=30),
+    )
     build = BashOperator(
         task_id="dbt_build",
         bash_command=f"{BERKA} dbt build --target azure --selector production {AS_OF}",
@@ -63,6 +70,7 @@ def berka_daily() -> None:
     )
     # One after another: nothing is built on rates that didn't load.
     load >> fresh >> build
+    history >> build
 
 
 berka_daily()

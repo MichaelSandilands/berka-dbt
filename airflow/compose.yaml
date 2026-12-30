@@ -81,6 +81,7 @@ services:
       DATABRICKS_CLIENT_ID: ${DATABRICKS_CLIENT_ID:?set it in .env}
       ECB_DATASET: ${ECB_DATASET:-ecb}
       DBT_AZURE_SCHEMA: ${DBT_AZURE_SCHEMA:-analytics}
+      HISTORY_SCHEMA: ${HISTORY_SCHEMA:-history}
       DBT_USE_COLORS: "false"  # Airflow's logs are text: no terminal colour codes in them
       # Where a failed task's alert is sent: Mailpit, on Airflow's network. No password, so
       # nothing secret in it. A bank's relay has one, and it would be a Podman secret.

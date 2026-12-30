@@ -1,17 +1,14 @@
 selectors:
   - name: production
     description: >
-      What the scheduled run builds and tests on Azure. Not Lab 03's history, which is only on
-      Free Edition; not the unit tests, which prove the SQL in CI, not the data; not the three
+      What the scheduled run builds and tests on Azure, the address history and its snapshots
+      included. Not the unit tests, which prove the SQL in CI, not the data; not the three
       models the materialisation decision keeps only for comparison.
     definition:
       union:
         - method: fqn
           value: "*"
         - exclude:
-            - method: source
-              value: history
-              children: true
             - method: test_type
               value: unit
             - method: fqn
