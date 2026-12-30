@@ -59,6 +59,79 @@ Azure part of `.env`, sign in with `az login` and `databricks auth login --profi
 arrive in Mailpit on `MAILPIT_WEB_PORT`, both on this laptop only. `scripts/airflow-down` stops
 it and revokes the secret.
 
+
+## Lineage
+
+From silver, the ECB's rates and the address history to the marts and snapshots. `berka-dbt
+lineage` draws it from dbt's manifest, and a test keeps this copy current. It is the local
+build's: `account_month_mv`, a materialised view, is built only on Databricks.
+
+```mermaid
+flowchart LR
+  subgraph sources [Sources]
+    ecb_rates["ecb.rates"]
+    history_client_address_type1["history.client_address_type1"]
+    silver_account["silver.account"]
+    silver_client["silver.client"]
+    silver_disp["silver.disp"]
+    silver_district["silver.district"]
+    silver_trans["silver.trans"]
+  end
+  subgraph seeds [Seeds]
+    target_closing_days["target_closing_days"]
+  end
+  subgraph staging [Staging]
+    stg_ecb__rates["stg_ecb__rates"]
+    stg_silver__accounts["stg_silver__accounts"]
+    stg_silver__clients["stg_silver__clients"]
+    stg_silver__dispositions["stg_silver__dispositions"]
+    stg_silver__districts["stg_silver__districts"]
+    stg_silver__transactions["stg_silver__transactions"]
+  end
+  subgraph marts [Marts]
+    account_month["account_month"]
+    account_month_incremental["account_month_incremental"]
+    account_month_table["account_month_table"]
+    account_month_view["account_month_view"]
+    bank_month["bank_month"]
+    dim_account["dim_account"]
+    dim_client_v1["dim_client v1"]
+    dim_client_v2["dim_client v2"]
+    dim_date["dim_date"]
+    dim_district["dim_district"]
+    ecb_daily_rates["ecb_daily_rates"]
+    fact_transaction["fact_transaction"]
+  end
+  subgraph snapshots [Snapshots]
+    client_address_by_check["client_address_by_check"]
+    client_address_by_date["client_address_by_date"]
+  end
+  account_month --> account_month_incremental
+  account_month --> account_month_table
+  account_month --> account_month_view
+  account_month --> bank_month
+  dim_date --> account_month
+  ecb_rates --> stg_ecb__rates
+  fact_transaction --> account_month
+  history_client_address_type1 --> client_address_by_check
+  history_client_address_type1 --> client_address_by_date
+  silver_account --> stg_silver__accounts
+  silver_client --> stg_silver__clients
+  silver_disp --> stg_silver__dispositions
+  silver_district --> stg_silver__districts
+  silver_trans --> stg_silver__transactions
+  stg_ecb__rates --> ecb_daily_rates
+  stg_silver__accounts --> dim_account
+  stg_silver__accounts --> fact_transaction
+  stg_silver__clients --> dim_client_v1
+  stg_silver__clients --> dim_client_v2
+  stg_silver__clients --> fact_transaction
+  stg_silver__dispositions --> fact_transaction
+  stg_silver__districts --> dim_district
+  stg_silver__transactions --> dim_date
+  stg_silver__transactions --> fact_transaction
+```
+
 ## The data
 
 The models and loads read `berka.silver`, which berka-lakehouse builds in Databricks from Berka's files.
