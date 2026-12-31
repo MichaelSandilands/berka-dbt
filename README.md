@@ -162,30 +162,8 @@ flowchart LR
 
 ## What it cost
 
-Phase 4's Azure work, from 27 December 2026 to the teardown: EUR <amount>, read from Cost
-Management on <date>. Free Edition, used for Labs 01 to 06, costs nothing.
-
-```
-
-`## Lineage` is Task 2's, unchanged. Fill in the amount and the date from your query. Under
-"What it shows":
-
-```markdown
-- The address history on Azure: the address system's files loaded with COPY INTO, merged
-  into Type 1 and Type 2 by the daily run, and snapshotted by dbt. One client's move, followed
-  from a file to both snapshots with the right dates: see [docs/proof.md](docs/proof.md)
-```
-
-in "How to check it", the count: `145 pytest tests, with 100% coverage, and dbt's 47 data
-tests and 1 unit test.`, and in "Layout":
-
-```
-    src/berka_dbt/           also the daily run's commands: the ECB load, the address
-                             history's loads on Azure, the secret and the lineage graph
-    scripts/                 dbt, Databricks Connect, SQL on Azure, and Airflow up and down
-    docs/                    the star's design, the star and vault compared, quality, the
-                             proof, decisions
-```
+Phase 4's Azure work, from 27 December 2026 to the teardown: EUR €4.95, read from Cost
+Management on 2026-12-31. Free Edition, used for Labs 01 to 06, costs nothing.
 
 ## The data
 
